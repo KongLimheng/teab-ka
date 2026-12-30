@@ -1,0 +1,21 @@
+FROM node:22-slim AS base
+RUN mkdir -p /app/packages/server /app/packages/web && chown -R node:node /app
+USER node
+WORKDIR /app
+COPY --chown=node:node package.json package-lock.json ./
+COPY --chown=node:node packages/server/package.json packages/server/
+COPY --chown=node:node packages/web/package.json packages/web/
+
+FROM base AS dev
+RUN npm ci -w packages/server
+COPY --chown=node:node packages/server packages/server
+CMD ["npm", "run", "dev", "-w", "packages/server"]
+
+FROM dev AS build
+RUN npm run build -w packages/server
+
+FROM base AS prod
+ENV NODE_ENV=production
+RUN npm ci --omit=dev -w packages/server
+COPY --from=build /app/packages/server/dist packages/server/dist
+CMD ["node", "packages/server/dist/index.js"]
