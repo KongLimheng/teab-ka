@@ -1,0 +1,183 @@
+# Development and production stacks for my-teab-ka.
+#   Setup: cp .env.example .env   then fill it in
+#   Dev:   docker compose --profile dev up --build       http://localhost:5173/admin
+#   Prod:  docker compose --profile prod up --build -d   http://localhost:8080/admin
+#
+# Prod serves plain HTTP, so it is published on this computer only. To go public,
+# put an HTTPS proxy in front: the admin password is sent with every admin request.
+
+name: my-teab-ka
+
+x-postgres: &postgres
+  image: postgres:17-alpine
+  environment:
+    POSTGRES_DB: ${POSTGRES_DB:-my_teab_ka}
+    POSTGRES_USER: ${POSTGRES_USER:-teab}
+    POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+  healthcheck:
+    # Over TCP: the temporary first-time setup server only listens on the socket.
+    test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+    interval: 5s
+    timeout: 5s
+    retries: 10
+    start_period: 10s
+  restart: unless-stopped
+
+x-api-healthcheck: &api-healthcheck
+  test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+  interval: 10s
+  timeout: 5s
+  retries: 5
+  start_period: 20s
+
+services:
+  # ---------- Development ----------
+  db-dev:
+    <<: *postgres
+    profiles: ["dev"]
+    ports:
+      - "127.0.0.1:${DB_PORT:-5433}:5432"
+    volumes:
+      - pgdata-dev:/var/lib/postgresql/data
+    networks: [backend-dev]
+
+  # Applies database migrations, then exits.
+  migrate-dev:
+    profiles: ["dev"]
+    build: &server-dev-build
+      context: .
+      dockerfile: Dockerfile.server
+      target: dev
+    command: ["npm", "run", "db:migrate", "-w", "packages/server"]
+    environment:
+      DATABASE_URL: &dev-db-url postgres://${POSTGRES_USER:-teab}:${POSTGRES_PASSWORD}@db-dev:5432/${POSTGRES_DB:-my_teab_ka}
+    volumes:
+      - ./packages/server/drizzle:/app/packages/server/drizzle:ro
+    networks: [backend-dev]
+    depends_on:
+      db-dev:
+        condition: service_healthy
+    restart: "no"
+
+  api-dev:
+    profiles: ["dev"]
+    build: *server-dev-build
+    init: true
+    environment:
+      PORT: 3000
+      DATABASE_URL: *dev-db-url
+      ADMIN_TOKEN: ${ADMIN_TOKEN:-}
+    volumes:
+      - ./packages/server/src:/app/packages/server/src:ro
+    ports:
+      - "127.0.0.1:3000:3000"
+    networks: [backend-dev, frontend-dev]
+    depends_on:
+      migrate-dev:
+        condition: service_completed_successfully
+    healthcheck: *api-healthcheck
+    restart: unless-stopped
+
+  web-dev:
+    profiles: ["dev"]
+    build:
+      context: .
+      dockerfile: Dockerfile.web
+      target: dev
+    init: true
+    environment:
+      API_URL: http://api-dev:3000
+    volumes:
+      - ./packages/web/src:/app/packages/web/src:ro
+      - ./packages/web/public:/app/packages/web/public:ro
+      - ./packages/web/index.html:/app/packages/web/index.html:ro
+    ports:
+      - "127.0.0.1:5173:5173"
+    networks: [frontend-dev]
+    depends_on:
+      api-dev:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5173/').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    restart: unless-stopped
+
+  # ---------- Production ----------
+  # The database has no published port: only the API and migrations reach it.
+  db-prod:
+    <<: *postgres
+    profiles: ["prod"]
+    volumes:
+      - pgdata-prod:/var/lib/postgresql/data
+    networks: [backend-prod]
+
+  # Uses the dev image because drizzle-kit is a dev dependency.
+  migrate-prod:
+    profiles: ["prod"]
+    build: *server-dev-build
+    command: ["npm", "run", "db:migrate", "-w", "packages/server"]
+    environment:
+      DATABASE_URL: &prod-db-url postgres://${POSTGRES_USER:-teab}:${POSTGRES_PASSWORD}@db-prod:5432/${POSTGRES_DB:-my_teab_ka}
+    networks: [backend-prod]
+    depends_on:
+      db-prod:
+        condition: service_healthy
+    restart: "no"
+
+  api-prod:
+    profiles: ["prod"]
+    build:
+      context: .
+      dockerfile: Dockerfile.server
+      target: prod
+    init: true
+    environment:
+      PORT: 3000
+      DATABASE_URL: *prod-db-url
+      ADMIN_TOKEN: ${ADMIN_TOKEN:-}
+    networks: [backend-prod, frontend-prod]
+    depends_on:
+      migrate-prod:
+        condition: service_completed_successfully
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt: ["no-new-privileges:true"]
+    healthcheck: *api-healthcheck
+    restart: unless-stopped
+
+  web-prod:
+    profiles: ["prod"]
+    build:
+      context: .
+      dockerfile: Dockerfile.web
+      target: prod
+    ports:
+      - "${WEB_BIND:-127.0.0.1}:${WEB_PORT:-8080}:8080"
+    networks: [frontend-prod]
+    depends_on:
+      api-prod:
+        condition: service_healthy
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    restart: unless-stopped
+
+networks:
+  backend-dev:
+  frontend-dev:
+  backend-prod:
+    internal: true
+  frontend-prod:
+
+volumes:
+  pgdata-dev:
+  pgdata-prod:

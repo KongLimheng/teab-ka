@@ -30,6 +30,18 @@ npm run dev:web      # http://localhost:5173/admin, invitations at /w/<link name
 npm run dev:server   # http://localhost:3000/health
 ```
 
+## Docker
+
+```sh
+cp .env.example .env   # then set POSTGRES_PASSWORD and ADMIN_TOKEN
+docker compose --profile dev up --build       # http://localhost:5173/admin
+docker compose --profile prod up --build -d   # http://localhost:8080/admin
+```
+
+Prod is plain HTTP and only reachable from this computer. To go public, put an HTTPS proxy in front of port 8080.
+
+Migrations run on start. After changing dependencies, run with `--build` again.
+
 ## Test
 
 ```sh
