@@ -1,8 +1,17 @@
 import { createHash, timingSafeEqual } from "node:crypto";
-import { asc, desc, eq } from "drizzle-orm";
+import { and, asc, count, desc, eq } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import express, { type ErrorRequestHandler, type Response } from "express";
-import { rsvps, weddings } from "./db/schema.js";
+import {
+  type ProgrammeItem,
+  photoKinds,
+  photos,
+  programmeIcons,
+  rsvps,
+  weddings,
+} from "./db/schema.js";
+
+const MAX_GALLERY = 30;
 
 function parseRsvp(body: unknown) {
   const b = (body ?? {}) as Record<string, unknown>;
@@ -15,6 +24,42 @@ function parseRsvp(body: unknown) {
     return null;
   if (guestCount < 0 || guestCount > 10) return null;
   return { name, attending, guestCount, message };
+}
+
+function parseProgramme(value: unknown): ProgrammeItem[] | null {
+  if (value === undefined) return [];
+  if (!Array.isArray(value) || value.length > 40) return null;
+  const items: ProgrammeItem[] = [];
+  for (const entry of value) {
+    const { at, km, en, icon } = (entry ?? {}) as Record<string, unknown>;
+    const time = new Date(typeof at === "string" ? at : "");
+    const known = programmeIcons.find((name) => name === icon);
+    if (Number.isNaN(time.getTime()) || !known) return null;
+    if (typeof km !== "string" || typeof en !== "string") return null;
+    if (!km.trim() || !en.trim() || km.length > 200 || en.length > 200)
+      return null;
+    items.push({
+      at: time.toISOString(),
+      km: km.trim(),
+      en: en.trim(),
+      icon: known,
+    });
+  }
+  return items.sort((a, b) => a.at.localeCompare(b.at));
+}
+
+// The type comes from the file itself, never from what the sender claims.
+function imageType(data: Buffer) {
+  if (data.subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff])))
+    return "image/jpeg";
+  if (data.subarray(0, 8).toString("latin1") === "\x89PNG\r\n\x1a\n")
+    return "image/png";
+  if (
+    data.subarray(0, 4).toString("latin1") === "RIFF" &&
+    data.subarray(8, 12).toString("latin1") === "WEBP"
+  )
+    return "image/webp";
+  return null;
 }
 
 function parseWedding(body: unknown) {
@@ -32,13 +77,22 @@ function parseWedding(body: unknown) {
   const venueEn = str("venueEn");
   const mapUrl = str("mapUrl", 500);
   const contact = str("contact");
+  // Added later than the fields above, so they may be left out.
+  const optional = (key: string) => (b[key] === undefined ? "" : str(key, 400));
+  const groomParentsKm = optional("groomParentsKm");
+  const groomParentsEn = optional("groomParentsEn");
+  const brideParentsKm = optional("brideParentsKm");
+  const brideParentsEn = optional("brideParentsEn");
+  const programme = parseProgramme(b.programme);
   const startsAt = new Date(str("startsAt") ?? "");
   if (!slug || !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(slug)) return null;
   if (!groomKm || !groomEn || !brideKm || !brideEn) return null;
   if (!venueKm || !venueEn || Number.isNaN(startsAt.getTime())) return null;
   // Only web links: the value becomes an href on the public page.
   if (mapUrl === null || (mapUrl && !/^https?:\/\//i.test(mapUrl))) return null;
-  if (contact === null) return null;
+  if (contact === null || programme === null) return null;
+  if (groomParentsKm === null || groomParentsEn === null) return null;
+  if (brideParentsKm === null || brideParentsEn === null) return null;
   return {
     slug,
     groomKm,
@@ -50,8 +104,17 @@ function parseWedding(body: unknown) {
     venueEn,
     mapUrl,
     contact,
+    groomParentsKm,
+    groomParentsEn,
+    brideParentsKm,
+    brideParentsEn,
+    programme,
   };
 }
+
+const isId = (id: string) => /^[1-9]\d{0,8}$/.test(id);
+const isUuid = (id: string) =>
+  /^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/i.test(id);
 
 const sha = (value: string) => createHash("sha256").update(value).digest();
 
@@ -69,7 +132,7 @@ export function createApp<T extends PgQueryResultHKT>(
   adminToken?: string,
 ) {
   const app = express();
-  app.use(express.json({ limit: "10kb" }));
+  app.use(express.json({ limit: "64kb" }));
 
   app.get("/health", (_req, res) => {
     res.json({ status: "ok" });
@@ -84,7 +147,7 @@ export function createApp<T extends PgQueryResultHKT>(
   }
 
   async function byId(id: string) {
-    if (!/^[1-9]\d{0,8}$/.test(id)) return undefined;
+    if (!isId(id)) return undefined;
     const [row] = await db
       .select()
       .from(weddings)
@@ -92,10 +155,30 @@ export function createApp<T extends PgQueryResultHKT>(
     return row;
   }
 
+  const photosOf = (weddingId: number) =>
+    db
+      .select({ id: photos.id, kind: photos.kind })
+      .from(photos)
+      .where(eq(photos.weddingId, weddingId))
+      .orderBy(asc(photos.position));
+
   app.get("/api/weddings/:slug", async (req, res) => {
     const wedding = await bySlug(req.params.slug);
     if (!wedding) return notFound(res);
-    res.json(wedding);
+    res.json({ ...wedding, photos: await photosOf(wedding.id) });
+  });
+
+  app.get("/api/photos/:id", async (req, res) => {
+    if (!isUuid(req.params.id)) return notFound(res);
+    const [photo] = await db
+      .select()
+      .from(photos)
+      .where(eq(photos.id, req.params.id));
+    if (!photo) return notFound(res);
+    // A photo never changes: a new upload gets a new id.
+    res.set("Cache-Control", "public, max-age=31536000, immutable");
+    res.set("X-Content-Type-Options", "nosniff");
+    res.type(photo.type).send(Buffer.from(photo.data));
   });
 
   app.post("/api/weddings/:slug/rsvp", async (req, res) => {
@@ -186,6 +269,58 @@ export function createApp<T extends PgQueryResultHKT>(
         .where(eq(rsvps.weddingId, wedding.id))
         .orderBy(desc(rsvps.id)),
     );
+  });
+
+  admin.get("/weddings/:id/photos", async (req, res) => {
+    const wedding = await byId(req.params.id);
+    if (!wedding) return notFound(res);
+    res.json(await photosOf(wedding.id));
+  });
+
+  admin.post(
+    "/weddings/:id/photos/:kind",
+    express.raw({ type: "image/*", limit: "3mb" }),
+    async (req, res) => {
+      const kind = photoKinds.find((name) => name === req.params.kind);
+      const wedding = await byId(String(req.params.id));
+      if (!wedding || !kind) return notFound(res);
+      const type = Buffer.isBuffer(req.body) ? imageType(req.body) : null;
+      if (!type) {
+        res.status(400).json({ error: "Invalid photo" });
+        return;
+      }
+      const same = and(eq(photos.weddingId, wedding.id), eq(photos.kind, kind));
+      if (kind === "gallery") {
+        const [{ total }] = await db
+          .select({ total: count() })
+          .from(photos)
+          .where(same);
+        if (total >= MAX_GALLERY) {
+          res.status(409).json({ error: "Gallery is full" });
+          return;
+        }
+      }
+      const row = await db.transaction(async (tx) => {
+        // Everything but the gallery holds one photo: the new one replaces it.
+        if (kind !== "gallery") await tx.delete(photos).where(same);
+        const [added] = await tx
+          .insert(photos)
+          .values({ weddingId: wedding.id, kind, type, data: req.body })
+          .returning({ id: photos.id, kind: photos.kind });
+        return added;
+      });
+      res.status(201).json(row);
+    },
+  );
+
+  admin.delete("/photos/:id", async (req, res) => {
+    if (!isUuid(req.params.id)) return notFound(res);
+    const gone = await db
+      .delete(photos)
+      .where(eq(photos.id, req.params.id))
+      .returning({ id: photos.id });
+    if (!gone.length) return notFound(res);
+    res.status(204).end();
   });
 
   app.use("/api/admin", admin);

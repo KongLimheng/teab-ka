@@ -8,22 +8,32 @@ A mobile-first, bilingual (Khmer / English) wedding invitation website. Guests o
 - `packages/server`: Express 5, PostgreSQL, Drizzle ORM. Entry `src/index.ts`, schema `src/db/schema.ts`, DB client `src/db/index.ts`.
 - Root scripts: `dev:web`, `dev:server`, `build`, `lint`, `typecheck` (run across workspaces).
 
-## Sections of the page
-1. Hero: couple names (Khmer and English), date, cover image.
-2. Welcome message: short greeting in both languages.
-3. Event details: ceremony and reception, date, time, venue, map link.
-4. Countdown to the wedding day.
-5. Gallery: a few couple photos.
-6. RSVP form: name, attending yes/no, number of guests, message.
-7. Footer: contact and thank-you line.
-8. Language toggle: Khmer / English, switches all text.
-9. Music control: play/pause background song, off by default (browsers block autoplay).
+## Look
+Antique gold relief on dark olive, taken from the reference video. The pictures in `packages/web/public/art` are original and drawn by `packages/web/art/make_art.py`. Khmer headings use Moulpali, English headings Great Vibes. Key headings show both languages.
+
+## Sections of the page, in order
+1. Doors: ribbon-tied doors with a bow. A tap unties the bow, opens the doors and starts the music.
+2. Hero: floral arch with the couple's names and the date.
+3. Invitation: parents of both sides, the formal Khmer wording, then the English wording.
+4. Envelope: a tap opens it and shows the card.
+5. Countdown between two columns.
+6. Groom and bride: a portrait each, or the first letter of the name when there is no photo.
+7. Our journey: up to six photos as an album page, and a full-screen view of all of them.
+8. Programme: a winding road through the events, grouped by day.
+9. Event details: date, time, venue, map link and a calendar file.
+10. Wedding gift: QR code that opens full screen.
+11. Dress code for men and women.
+12. RSVP form: name, attending yes/no, number of guests, message.
+13. Thank you and contact.
+
+Sections 7, 8 and 10 are left out when they have nothing to show. A language button, a music button and a reading-progress line stay on screen. The RSVP form and language button are ours; the video has neither.
 
 ## Data
 - `rsvps`: id, guest name, attending (bool), guest count, message, created_at.
-- `weddings`: id, slug, couple names and venue (Khmer and English), start time, map link, contact. Each RSVP belongs to one wedding.
-- Public endpoints: `GET /health`, `GET /api/weddings/:slug`, `POST /api/weddings/:slug/rsvp`.
-- Admin endpoints (need `ADMIN_TOKEN`): `/api/admin/weddings` (CRUD) and `/api/admin/weddings/:id/rsvps`.
+- `weddings`: id, slug, couple names and venue (Khmer and English), start time, map link, contact, parents (one name per line) and `programme` (time, Khmer, English, icon). Each RSVP belongs to one wedding.
+- `photos`: id (random, so photos cannot be found by counting), position, wedding, kind (`groom`, `bride`, `gallery`, `qr`), type, data. Kept in PostgreSQL. The admin page shrinks them to 1600px before upload; 3 MB each and 30 gallery photos at most.
+- Public endpoints: `GET /health`, `GET /api/weddings/:slug`, `POST /api/weddings/:slug/rsvp`, `GET /api/photos/:id`.
+- Admin endpoints (need `ADMIN_TOKEN`): `/api/admin/weddings` (CRUD), `/api/admin/weddings/:id/rsvps`, `/api/admin/weddings/:id/photos/:kind` and `/api/admin/photos/:id`.
 - Web pages: `/w/:slug` (invitation), `/admin` (dashboard).
 
 ## Non-goals (for now)
@@ -54,7 +64,7 @@ A mobile-first, bilingual (Khmer / English) wedding invitation website. Guests o
 
 - [ ] **T5 Add music**
   - Add an audio element with a play/pause control (section 9).
-  - Music starts only after the guest presses play.
+  - Music starts with the tap that opens the doors.
   - Done when: the control toggles playback and the state shows correctly on screen.
 
 - [ ] **T6 Tests**
@@ -71,6 +81,6 @@ A mobile-first, bilingual (Khmer / English) wedding invitation website. Guests o
 4. `POST /api/rsvp` returns 201 for valid input and 400 for invalid input, and the row is stored.
 5. The page is usable at 375px width with no horizontal scrolling.
 6. All text switches between Khmer and English from the toggle.
-7. Music never plays until the guest presses play.
+7. Music never plays before the guest taps to open the doors, and the music button stops it.
 8. RSVP form shows a success message after a successful submit and an error message on failure.
 9. Automated tests cover the API and the RSVP form and pass.
