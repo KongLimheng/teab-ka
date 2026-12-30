@@ -1,0 +1,194 @@
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: #2b2710;
+  color: #f1e4b0;
+  font-family: "Noto Sans Khmer", system-ui, sans-serif;
+  line-height: 1.8;
+  overflow-wrap: anywhere;
+}
+
+main {
+  max-width: 30rem;
+  margin: 0 auto;
+  text-align: center;
+}
+
+header,
+section,
+footer {
+  padding: 3rem 1rem;
+}
+
+h1,
+h2 {
+  color: #d9b84a;
+}
+
+h1 span {
+  display: block;
+}
+
+figure {
+  margin: 0;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  min-height: 2.75rem;
+}
+
+button,
+a {
+  cursor: pointer;
+  color: #f1e4b0;
+}
+
+button {
+  background: #4a421a;
+  border: 1px solid #d9b84a;
+  border-radius: 2rem;
+  padding: 0 1.25rem;
+}
+
+.lang,
+.music {
+  position: fixed;
+  top: 0.75rem;
+  z-index: 2;
+}
+
+.lang {
+  left: 0.75rem;
+}
+
+.music {
+  right: 0.75rem;
+}
+
+.gate {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  border: 0;
+  border-radius: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: repeating-linear-gradient(
+    45deg,
+    #3a3414 0 12px,
+    #4a421a 12px 14px
+  );
+}
+
+.bow {
+  font-size: 5rem;
+}
+
+.arch {
+  border: 2px solid #d9b84a;
+  border-radius: 50% 50% 0 0 / 25% 25% 0 0;
+}
+
+.art {
+  display: grid;
+  place-items: center;
+  min-height: 10rem;
+  margin: 0 auto 1rem;
+  background: linear-gradient(160deg, #6b5d22, #3a3414);
+  color: #d9b84a;
+}
+
+header .art {
+  font-size: 5rem;
+}
+
+.pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1rem;
+}
+
+.photo {
+  height: 14rem;
+  border: 6px solid #f1e4b0;
+}
+
+.qr {
+  width: 12rem;
+  height: 12rem;
+  border: 2px dashed #d9b84a;
+}
+
+.envelope {
+  width: 100%;
+  min-height: 10rem;
+  border-radius: 0.5rem;
+}
+
+.countdown {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+}
+
+.countdown div {
+  display: flex;
+  flex-direction: column-reverse;
+}
+
+.countdown dd {
+  margin: 0;
+  font-size: 1.75rem;
+}
+
+.timeline {
+  list-style: none;
+  padding: 0;
+}
+
+.timeline li {
+  border-left: 2px dashed #d9b84a;
+  padding: 0.5rem 1rem;
+  margin-left: 30%;
+  text-align: left;
+}
+
+.card {
+  border: 2px solid #d9b84a;
+  padding: 1rem;
+}
+
+form {
+  display: grid;
+  gap: 1rem;
+  text-align: left;
+}
+
+label {
+  display: grid;
+}
+
+input,
+select,
+textarea {
+  width: 100%;
+  border: 1px solid #d9b84a;
+  border-radius: 0.5rem;
+  padding: 0.25rem 0.75rem;
+}
+
+.rows {
+  display: grid;
+  gap: 1rem;
+  list-style: none;
+  padding: 0;
+}
