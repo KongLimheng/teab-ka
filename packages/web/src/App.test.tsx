@@ -137,4 +137,25 @@ describe("admin dashboard", () => {
       "2027-06-12T17:00:00+07:00",
     );
   });
+
+  it("deletes a wedding only after confirming", async () => {
+    window.history.pushState({}, "", "/admin");
+    useLang.setState({ lang: "en" });
+    useAdmin.setState({ token: "secret" });
+    const user = userEvent.setup();
+    render(<App />);
+    const t = adminText.en;
+    await user.click(await screen.findByRole("button", { name: t.edit }));
+    await user.click(screen.getByRole("button", { name: t.remove }));
+    const deletes = () =>
+      vi
+        .mocked(fetch)
+        .mock.calls.filter(([, init]) => init?.method === "DELETE");
+    expect(deletes()).toHaveLength(0);
+    vi.mocked(fetch).mockResolvedValueOnce(new Response(null, { status: 204 }));
+    await user.click(screen.getByRole("button", { name: t.yesRemove }));
+    await screen.findByRole("button", { name: t.create });
+    expect(deletes()[0]?.[0]).toBe("/api/admin/weddings/1");
+    expect(screen.queryByRole("heading", { name: "Sok & Dara" })).toBeNull();
+  });
 });

@@ -82,6 +82,41 @@ function WeddingForm({
   );
 }
 
+function DeleteWedding({ id, done }: { id: number; done: () => void }) {
+  const t = adminText[useLang((s) => s.lang)];
+  const remove = useAdmin((s) => s.remove);
+  const [confirming, setConfirming] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+
+  async function confirm() {
+    setDeleting(true);
+    if (await remove(id)) done();
+    else setDeleting(false);
+  }
+
+  if (!confirming)
+    return (
+      <p>
+        <button type="button" onClick={() => setConfirming(true)}>
+          {t.remove}
+        </button>
+      </p>
+    );
+  return (
+    <>
+      <p>{t.confirmRemove}</p>
+      <p>
+        <button type="button" onClick={confirm} disabled={deleting}>
+          {t.yesRemove}
+        </button>{" "}
+        <button type="button" onClick={() => setConfirming(false)}>
+          {t.cancel}
+        </button>
+      </p>
+    </>
+  );
+}
+
 function Replies({ wedding }: { wedding: Wedding }) {
   const lang = useLang((s) => s.lang);
   const t = adminText[lang];
@@ -198,10 +233,18 @@ export function Admin() {
               </button>
             </p>
             {view.name === "edit" ? (
-              <WeddingForm
-                wedding={view.wedding}
-                done={() => go({ name: "list" })}
-              />
+              <>
+                <WeddingForm
+                  wedding={view.wedding}
+                  done={() => go({ name: "list" })}
+                />
+                {view.wedding && (
+                  <DeleteWedding
+                    id={view.wedding.id}
+                    done={() => go({ name: "list" })}
+                  />
+                )}
+              </>
             ) : (
               <Replies wedding={view.wedding} />
             )}
