@@ -2,7 +2,8 @@ import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import type { Reply, Wedding, WeddingInput } from "./store";
 
-export type AdminError = "unauthorized" | "slugTaken" | "invalid" | "failed";
+export type AdminError =
+  "unauthorized" | "slugTaken" | "hasReplies" | "invalid" | "failed";
 
 type AdminState = {
   token: string;
@@ -14,6 +15,7 @@ type AdminState = {
   load: () => Promise<void>;
   save: (input: WeddingInput, id?: number) => Promise<boolean>;
   loadReplies: (id: number) => Promise<void>;
+  remove: (id: number) => Promise<boolean>;
 };
 
 const errors: Record<number, AdminError> = {
@@ -40,8 +42,15 @@ export const useAdmin = create<AdminState>()(
             },
             body: body ? JSON.stringify(body) : undefined,
           });
+          // 204 No Content has no body to parse.
+          if (res.status === 204) return true as T;
           if (res.ok) return await res.json();
-          set({ error: errors[res.status] ?? "failed" });
+          // On delete, 409 means the wedding has RSVPs, not a taken slug.
+          const error =
+            method === "DELETE" && res.status === 409
+              ? "hasReplies"
+              : errors[res.status];
+          set({ error: error ?? "failed" });
           if (res.status === 401) set({ token: "", weddings: null });
         } catch {
           set({ error: "failed" });
@@ -70,6 +79,11 @@ export const useAdmin = create<AdminState>()(
             : await call("/weddings", "POST", input);
           if (!saved) return false;
           await get().load();
+          return true;
+        },
+        remove: async (id) => {
+          if (!(await call(`/weddings/${id}`, "DELETE"))) return false;
+          set({ weddings: get().weddings?.filter((w) => w.id !== id) ?? null });
           return true;
         },
         loadReplies: async (id) => {
