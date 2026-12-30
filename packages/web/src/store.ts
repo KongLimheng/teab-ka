@@ -13,6 +13,27 @@ export const useLang = create<{ lang: Lang; toggle: () => void }>()(
   ),
 );
 
+export const programmeIcons = [
+  "rings",
+  "bowl",
+  "betel",
+  "meal",
+  "fruit",
+  "scissors",
+] as const;
+
+export type ProgrammeItem = {
+  at: string;
+  km: string;
+  en: string;
+  icon: (typeof programmeIcons)[number];
+};
+
+export type PhotoKind = "groom" | "bride" | "gallery" | "qr";
+export type Photo = { id: string; kind: PhotoKind };
+
+export const photoUrl = (id: string) => `/api/photos/${id}`;
+
 export type Wedding = {
   id: number;
   slug: string;
@@ -25,9 +46,17 @@ export type Wedding = {
   venueEn: string;
   mapUrl: string;
   contact: string;
+  /** One name per line. */
+  groomParentsKm: string;
+  groomParentsEn: string;
+  brideParentsKm: string;
+  brideParentsEn: string;
+  programme: ProgrammeItem[];
+  /** Only on the public page. */
+  photos?: Photo[];
 };
 
-export type WeddingInput = Omit<Wedding, "id">;
+export type WeddingInput = Omit<Wedding, "id" | "photos">;
 
 export type Reply = {
   id: number;

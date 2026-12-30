@@ -1,10 +1,13 @@
-import { useRef, useState } from "react";
+import { type RefObject, useState } from "react";
 import { text } from "./content";
 import { useLang } from "./store";
 
-export function Music() {
+export function Music({
+  audio,
+}: {
+  audio: RefObject<HTMLAudioElement | null>;
+}) {
   const t = text[useLang((s) => s.lang)];
-  const audio = useRef<HTMLAudioElement>(null);
   const [playing, setPlaying] = useState(false);
 
   function toggle() {
@@ -27,12 +30,16 @@ export function Music() {
       />
       <button
         type="button"
-        className="music"
+        className={`music ${playing ? "playing" : ""}`}
         aria-label={playing ? t.pause : t.play}
         aria-pressed={playing}
         onClick={toggle}
       >
-        {playing ? "❚❚" : "♫"}
+        <i />
+        <i />
+        <i />
+        <i />
+        <i />
       </button>
     </>
   );

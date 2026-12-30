@@ -15,6 +15,13 @@
       "when": 1798638358575,
       "tag": "0001_spooky_starfox",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798649427543,
+      "tag": "0002_wedding_details",
+      "breakpoints": true
     }
   ]
 }

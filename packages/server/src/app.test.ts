@@ -5,7 +5,7 @@ import { migrate } from "drizzle-orm/pglite/migrator";
 import request from "supertest";
 import { beforeAll, describe, expect, it } from "vitest";
 import { createApp } from "./app.js";
-import { rsvps, weddings } from "./db/schema.js";
+import { photos, rsvps, weddings } from "./db/schema.js";
 
 const db = drizzle(new PGlite());
 const app = createApp(db, "test-token");
@@ -21,7 +21,20 @@ const wedding = {
   venueEn: "Phnom Penh",
   mapUrl: "https://example.com/map",
   contact: "012",
+  groomParentsKm: "លោក ក\nលោកស្រី ខ",
+  groomParentsEn: "Mr. K\nMrs. Kh",
+  brideParentsKm: "",
+  brideParentsEn: "",
+  programme: [
+    {
+      at: "2027-06-12T00:15:00.000Z",
+      km: "ហែជំនូន",
+      en: "Procession",
+      icon: "fruit",
+    },
+  ],
 };
+const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]);
 const auth = { Authorization: "Bearer test-token" };
 const rsvpUrl = `/api/weddings/${wedding.slug}/rsvp`;
 let id: number;
@@ -101,6 +114,15 @@ describe("admin API", () => {
     [{ ...wedding, slug: "Bad Slug" }, 400],
     [{ ...wedding, slug: "x", mapUrl: "javascript:alert(1)" }, 400],
     [{ ...wedding, slug: "x", startsAt: "soon" }, 400],
+    [{ ...wedding, slug: "x", programme: [{ at: "soon" }] }, 400],
+    [
+      {
+        ...wedding,
+        slug: "x",
+        programme: [{ ...wedding.programme[0], icon: "nope" }],
+      },
+      400,
+    ],
     [wedding, 409],
   ])("rejects creating %o with %i", async (body, status) => {
     const res = await request(app)
@@ -110,11 +132,74 @@ describe("admin API", () => {
     expect(res.status).toBe(status);
   });
 
+  const upload = (kind: string, body: Buffer, type = "image/jpeg") =>
+    request(app)
+      .post(`/api/admin/weddings/${id}/photos/${kind}`)
+      .set(auth)
+      .set("Content-Type", type)
+      .send(body);
+
+  it("stores photos and serves them on the public page", async () => {
+    const first = await upload("groom", jpeg);
+    expect(first.status).toBe(201);
+    const second = await upload("groom", jpeg);
+    await upload("gallery", jpeg);
+    const added = await upload("gallery", jpeg);
+    const page = await request(app).get(`/api/weddings/${wedding.slug}`);
+    // The new portrait replaced the old one, the gallery kept both.
+    expect(page.body.photos.map((p: { kind: string }) => p.kind)).toEqual([
+      "groom",
+      "gallery",
+      "gallery",
+    ]);
+    // Nobody can find photos by counting.
+    expect(second.body.id).toMatch(/^[\da-f-]{36}$/);
+    expect((await request(app).get("/api/photos/1")).status).toBe(404);
+    const file = await request(app).get(`/api/photos/${second.body.id}`);
+    expect(file.headers["content-type"]).toBe("image/jpeg");
+    expect(file.body.equals(jpeg)).toBe(true);
+    expect(
+      (await request(app).get(`/api/photos/${first.body.id}`)).status,
+    ).toBe(404);
+    const gone = `/api/admin/photos/${added.body.id}`;
+    expect((await request(app).delete(gone)).status).toBe(401);
+    expect((await request(app).delete(gone).set(auth)).status).toBe(204);
+    expect((await request(app).delete(gone).set(auth)).status).toBe(404);
+  });
+
+  it("refuses files that are not photos", async () => {
+    const svg = Buffer.from("<svg onload='alert(1)'/>");
+    expect((await upload("gallery", svg, "image/svg+xml")).status).toBe(400);
+    expect((await upload("gallery", svg)).status).toBe(400);
+    expect((await upload("other", jpeg)).status).toBe(404);
+    const big = Buffer.concat([jpeg, Buffer.alloc(3 * 1024 * 1024)]);
+    expect((await upload("gallery", big)).status).toBe(413);
+    const noToken = await request(app)
+      .post(`/api/admin/weddings/${id}/photos/gallery`)
+      .set("Content-Type", "image/jpeg")
+      .send(jpeg);
+    expect(noToken.status).toBe(401);
+  });
+
+  it("refuses a photo when the gallery is full", async () => {
+    await db.insert(photos).values(
+      Array.from({ length: 30 }, () => ({
+        weddingId: id,
+        kind: "gallery" as const,
+        type: "image/jpeg",
+        data: jpeg,
+      })),
+    );
+    expect((await upload("gallery", jpeg)).status).toBe(409);
+    expect((await upload("groom", jpeg)).status).toBe(201);
+  });
+
   it("deletes only weddings without RSVPs", async () => {
     const url = `/api/admin/weddings/${id}`;
     expect((await request(app).delete(url).set(auth)).status).toBe(409);
     await db.delete(rsvps);
     expect((await request(app).delete(url).set(auth)).status).toBe(204);
     expect(await db.select().from(weddings)).toEqual([]);
+    expect(await db.select().from(photos)).toEqual([]);
   });
 });
