@@ -56,7 +56,11 @@
 }
 
 html {
-  background: var(--bg) url("/art/texture.webp") 0 0 / 260px;
+  /* Warm light rising from the lower right, as on polished leather. Kept here,
+     not on body, so it also fills the screen on short pages. */
+  background:
+    radial-gradient(120% 60% at 100% 100%, #5a511d66, transparent) fixed,
+    var(--bg) url("/art/texture.webp") 0 0 / 260px;
   -webkit-text-size-adjust: 100%;
 }
 
@@ -66,9 +70,6 @@ body {
   font-family: "Kantumruy Pro", "Noto Sans Khmer", system-ui, sans-serif;
   line-height: 1.8;
   overflow-wrap: anywhere;
-  /* Warm light rising from the lower right, as on polished leather. */
-  background: radial-gradient(120% 60% at 100% 100%, #5a511d66, transparent)
-    fixed;
 }
 
 body:has(.gate.closed),
